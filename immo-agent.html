@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Immo Intelligence — Elastic Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@300;400;500&family=Instrument+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root {
+  --bg:       #0e0f13;
+  --bg2:      #14161c;
+  --bg3:      #1c1f28;
+  --bg4:      #242834;
+  --border:   rgba(255,255,255,.07);
+  --border2:  rgba(255,255,255,.12);
+  --cream:    #f0ead8;
+  --cream2:   #c8bfa8;
+  --cream3:   #7a7060;
+  --accent:   #00d4a0;
+  --accent2:  #00a87e;
+  --accent-bg:rgba(0,212,160,.08);
+  --amber:    #f0a500;
+  --amber-bg: rgba(240,165,0,.08);
+  --red:      #e05252;
+  --red-bg:   rgba(224,82,82,.08);
+  --blue:     #4a9eff;
+  --blue-bg:  rgba(74,158,255,.08);
+  --serif:    'Playfair Display', Georgia, serif;
+  --mono:     'JetBrains Mono', monospace;
+  --sans:     'Instrument Sans', sans-serif;
+}
+
+html,body { height:100%; overflow:hidden; background:var(--bg); color:var(--cream); font-family:var(--sans); }
+
+/* ── LAYOUT ── */
+.app { display:grid; grid-template-columns:1fr 1px 1fr; grid-template-rows:56px 1fr; height:100vh; }
+.topbar { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; padding:0 24px; border-bottom:1px solid var(--border); background:var(--bg2); z-index:10; }
+.divider { background:var(--border); grid-row:2; }
+.chat-pane { grid-row:2; display:flex; flex-direction:column; overflow:hidden; }
+.dash-pane { grid-row:2; display:flex; flex-direction:column; overflow:hidden; background:var(--bg2); }
+
+/* ── TOPBAR ── */
+.brand { display:flex; align-items:center; gap:12px; }
+.brand-mark { width:28px; height:28px; background:var(--accent); border-radius:6px; display:flex; align-items:center; justify-content:center; }
+.brand-mark svg { width:16px; height:16px; }
+.brand-name { font-family:var(--serif); font-size:1.1rem; color:var(--cream); letter-spacing:-.01em; }
+.brand-name em { color:var(--accent); font-style:normal; }
+.topbar-meta { display:flex; align-items:center; gap:8px; }
+.status-dot { width:7px; height:7px; border-radius:50%; background:var(--accent); animation:pulse 2.5s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(.85)} }
+.status-txt { font-size:.72rem; color:var(--cream3); letter-spacing:.06em; text-transform:uppercase; font-family:var(--mono); }
+.config-btn { display:flex; align-items:center; gap:6px; background:var(--bg3); border:1px solid var(--border2); color:var(--cream2); font-size:.78rem; padding:5px 12px; border-radius:6px; cursor:pointer; font-family:var(--sans); transition:all .15s; }
+.config-btn:hover { border-color:var(--accent); color:var(--accent); }
+
+/* ── CHAT PANE ── */
+.chat-header { padding:16px 20px 12px; border-bottom:1px solid var(--border); flex-shrink:0; }
+.chat-header h2 { font-family:var(--serif); font-size:1rem; font-weight:400; color:var(--cream2); }
+.chat-header p { font-size:.72rem; color:var(--cream3); margin-top:2px; font-family:var(--mono); }
+.messages { flex:1; overflow-y:auto; padding:16px 20px; display:flex; flex-direction:column; gap:14px; scroll-behavior:smooth; }
+.messages::-webkit-scrollbar { width:3px; }
+.messages::-webkit-scrollbar-track { background:transparent; }
+.messages::-webkit-scrollbar-thumb { background:var(--border2); border-radius:3px; }
+
+.msg { display:flex; gap:10px; animation:msgIn .25s ease; }
+@keyframes msgIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+.msg-avatar { width:28px; height:28px; border-radius:6px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:.65rem; font-family:var(--mono); font-weight:500; margin-top:2px; }
+.msg.user .msg-avatar { background:var(--bg4); color:var(--cream2); border:1px solid var(--border2); }
+.msg.agent .msg-avatar { background:var(--accent-bg); color:var(--accent); border:1px solid rgba(0,212,160,.2); }
+.msg-body { flex:1; }
+.msg-name { font-size:.68rem; color:var(--cream3); font-family:var(--mono); margin-bottom:4px; letter-spacing:.04em; }
+.msg-text { font-size:.88rem; line-height:1.65; color:var(--cream); }
+.msg.user .msg-text { color:var(--cream2); }
+.msg-text strong { color:var(--accent); font-weight:500; }
+.msg-text em { color:var(--amber); font-style:normal; }
+
+/* source pills */
+.source-pills { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+.source-pill { font-size:.65rem; font-family:var(--mono); padding:2px 8px; border-radius:4px; background:var(--bg4); border:1px solid var(--border2); color:var(--cream3); }
+
+/* typing indicator */
+.typing { display:flex; align-items:center; gap:4px; padding:4px 0; }
+.typing span { width:5px; height:5px; border-radius:50%; background:var(--accent); animation:blink 1.2s ease-in-out infinite; }
+.typing span:nth-child(2){animation-delay:.2s}
+.typing span:nth-child(3){animation-delay:.4s}
+@keyframes blink { 0%,80%,100%{opacity:.2} 40%{opacity:1} }
+
+/* suggestions */
+.suggestions { padding:10px 20px 0; display:flex; flex-wrap:wrap; gap:6px; flex-shrink:0; }
+.sug { font-size:.75rem; padding:5px 11px; border-radius:20px; border:1px solid var(--border2); color:var(--cream3); cursor:pointer; font-family:var(--sans); background:transparent; transition:all .15s; white-space:nowrap; }
+.sug:hover { border-color:var(--accent); color:var(--accent); background:var(--accent-bg); }
+
+/* input */
+.chat-input-wrap { padding:14px 20px; border-top:1px solid var(--border); flex-shrink:0; display:flex; gap:10px; align-items:flex-end; }
+.chat-input { flex:1; background:var(--bg3); border:1px solid var(--border2); border-radius:10px; padding:10px 14px; color:var(--cream); font-family:var(--sans); font-size:.88rem; resize:none; outline:none; min-height:42px; max-height:120px; line-height:1.5; transition:border-color .15s; }
+.chat-input::placeholder { color:var(--cream3); }
+.chat-input:focus { border-color:rgba(0,212,160,.4); }
+.send-btn { width:40px; height:40px; border-radius:8px; background:var(--accent); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all .15s; flex-shrink:0; }
+.send-btn:hover { background:var(--accent2); transform:scale(1.04); }
+.send-btn:active { transform:scale(.97); }
+.send-btn svg { width:16px; height:16px; }
+
+/* ── DASHBOARD PANE ── */
+.dash-header { padding:16px 20px 12px; border-bottom:1px solid var(--border); flex-shrink:0; display:flex; align-items:center; justify-content:space-between; }
+.dash-header h2 { font-family:var(--serif); font-size:1rem; font-weight:400; color:var(--cream2); }
+.dash-header-right { font-size:.68rem; color:var(--cream3); font-family:var(--mono); }
+.dash-scroll { flex:1; overflow-y:auto; padding:16px 20px; display:flex; flex-direction:column; gap:16px; }
+.dash-scroll::-webkit-scrollbar { width:3px; }
+.dash-scroll::-webkit-scrollbar-thumb { background:var(--border2); border-radius:3px; }
+
+/* empty state */
+.empty-state { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:40px; text-align:center; }
+.empty-icon { width:56px; height:56px; border-radius:12px; background:var(--bg3); border:1px solid var(--border2); display:flex; align-items:center; justify-content:center; font-size:24px; }
+.empty-title { font-family:var(--serif); font-size:1.2rem; color:var(--cream2); }
+.empty-sub { font-size:.8rem; color:var(--cream3); line-height:1.6; max-width:260px; }
+
+/* metric cards */
+.metrics-row { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.metric { background:var(--bg3); border:1px solid var(--border); border-radius:10px; padding:14px; position:relative; overflow:hidden; transition:border-color .2s; }
+.metric:hover { border-color:var(--border2); }
+.metric::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; }
+.metric.m-green::before { background:var(--accent); }
+.metric.m-amber::before { background:var(--amber); }
+.metric.m-blue::before { background:var(--blue); }
+.metric.m-red::before { background:var(--red); }
+.metric-lbl { font-size:.65rem; text-transform:uppercase; letter-spacing:.08em; color:var(--cream3); font-family:var(--mono); margin-bottom:6px; }
+.metric-val { font-family:var(--mono); font-size:1.5rem; font-weight:500; color:var(--cream); letter-spacing:-.02em; }
+.metric-note { font-size:.68rem; color:var(--cream3); margin-top:4px; font-family:var(--mono); }
+
+/* offer card */
+.offer-card { background:var(--accent-bg); border:1px solid rgba(0,212,160,.2); border-radius:10px; padding:16px 18px; display:flex; align-items:center; gap:16px; }
+.offer-label { font-size:.65rem; text-transform:uppercase; letter-spacing:.08em; color:var(--accent); font-family:var(--mono); margin-bottom:4px; }
+.offer-amount { font-family:var(--mono); font-size:1.8rem; font-weight:500; color:var(--accent); letter-spacing:-.03em; }
+.offer-sub { font-size:.72rem; color:rgba(0,212,160,.7); margin-top:4px; font-family:var(--mono); }
+.offer-divider { width:1px; height:52px; background:rgba(0,212,160,.2); flex-shrink:0; }
+.offer-reasoning { font-size:.8rem; color:var(--cream2); line-height:1.6; flex:1; }
+
+/* section label */
+.section-lbl { font-size:.65rem; text-transform:uppercase; letter-spacing:.09em; color:var(--cream3); font-family:var(--mono); margin-bottom:8px; display:flex; align-items:center; gap:8px; }
+.section-lbl::after { content:''; flex:1; height:1px; background:var(--border); }
+
+/* chart cards */
+.chart-card { background:var(--bg3); border:1px solid var(--border); border-radius:10px; padding:16px; }
+.chart-title { font-size:.7rem; text-transform:uppercase; letter-spacing:.07em; color:var(--cream3); font-family:var(--mono); margin-bottom:12px; }
+.chart-wrap { position:relative; }
+
+/* analysis card */
+.analysis-card { background:var(--bg3); border:1px solid var(--border); border-left:3px solid var(--accent); border-radius:10px; padding:16px 18px; }
+.analysis-title { font-family:var(--serif); font-size:1rem; color:var(--cream); margin-bottom:8px; font-style:italic; }
+.analysis-text { font-size:.83rem; color:var(--cream2); line-height:1.7; }
+.analysis-text strong { color:var(--accent); font-weight:500; }
+
+/* transactions table */
+.table-card { background:var(--bg3); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+.tbl { width:100%; border-collapse:collapse; font-size:.78rem; }
+.tbl th { padding:9px 12px; text-align:left; font-size:.62rem; text-transform:uppercase; letter-spacing:.07em; color:var(--cream3); font-family:var(--mono); font-weight:400; border-bottom:1px solid var(--border); background:var(--bg4); white-space:nowrap; }
+.tbl td { padding:9px 12px; border-bottom:1px solid var(--border); color:var(--cream2); font-family:var(--mono); font-size:.78rem; white-space:nowrap; }
+.tbl tr:last-child td { border-bottom:none; }
+.tbl tr:hover td { background:var(--bg4); }
+.badge { display:inline-block; font-size:.62rem; padding:2px 7px; border-radius:4px; font-family:var(--mono); }
+.badge-3 { background:var(--blue-bg); color:var(--blue); border:1px solid rgba(74,158,255,.2); }
+.badge-4 { background:var(--amber-bg); color:var(--amber); border:1px solid rgba(240,165,0,.2); }
+.ppm-bar { display:flex; align-items:center; gap:6px; }
+.ppm-track { height:3px; border-radius:2px; background:var(--accent); opacity:.6; }
+
+/* config modal */
+.modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:100; display:none; align-items:center; justify-content:center; backdrop-filter:blur(4px); }
+.modal-overlay.open { display:flex; }
+.modal { background:var(--bg2); border:1px solid var(--border2); border-radius:14px; padding:28px; width:480px; max-width:90vw; animation:modalIn .2s ease; }
+@keyframes modalIn { from{opacity:0;transform:scale(.96)} to{opacity:1;transform:scale(1)} }
+.modal h3 { font-family:var(--serif); font-size:1.2rem; margin-bottom:4px; }
+.modal p { font-size:.8rem; color:var(--cream3); margin-bottom:20px; }
+.field { margin-bottom:14px; }
+.field label { display:block; font-size:.72rem; color:var(--cream3); font-family:var(--mono); text-transform:uppercase; letter-spacing:.06em; margin-bottom:6px; }
+.field input, .field select { width:100%; background:var(--bg3); border:1px solid var(--border2); border-radius:8px; padding:9px 12px; color:var(--cream); font-family:var(--mono); font-size:.83rem; outline:none; transition:border-color .15s; }
+.field input:focus, .field select:focus { border-color:rgba(0,212,160,.5); }
+.field select option { background:var(--bg3); }
+.modal-footer { display:flex; gap:10px; justify-content:flex-end; margin-top:20px; }
+.btn-secondary { background:transparent; border:1px solid var(--border2); color:var(--cream2); padding:8px 16px; border-radius:8px; cursor:pointer; font-family:var(--sans); font-size:.83rem; transition:all .15s; }
+.btn-secondary:hover { border-color:var(--cream2); }
+.btn-primary { background:var(--accent); border:none; color:#0e0f13; padding:8px 18px; border-radius:8px; cursor:pointer; font-family:var(--sans); font-size:.83rem; font-weight:500; transition:all .15s; }
+.btn-primary:hover { background:var(--accent2); }
+
+/* responsive */
+@media(max-width:900px){
+  .app{grid-template-columns:1fr;grid-template-rows:56px 55vh 4px 1fr}
+  .divider{grid-row:3;grid-column:1/-1;height:4px;width:100%}
+  .chat-pane{grid-row:2}
+  .dash-pane{grid-row:4}
+  html,body{overflow:auto}
+  .app{height:auto}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 16 16" fill="none"><path d="M3 13L8 3L13 13" stroke="#0e0f13" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 10H11" stroke="#0e0f13" stroke-width="2" stroke-linecap="round"/></svg>
+      </div>
+      <span class="brand-name">Immo<em>Intelligence</em></span>
+    </div>
+    <div class="topbar-meta">
+      <div class="status-dot"></div>
+      <span class="status-txt" id="status-txt">Agent connecté</span>
+    </div>
+    <button class="config-btn" onclick="openModal()">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Configurer
+    </button>
+  </header>
+
+  <!-- CHAT PANE -->
+  <section class="chat-pane">
+    <div class="chat-header">
+      <h2>Conversation avec l'agent</h2>
+      <p>Elastic Agent Builder · Analyse immobilière en temps réel</p>
+    </div>
+    <div class="messages" id="messages">
+      <div class="msg agent">
+        <div class="msg-avatar">IA</div>
+        <div class="msg-body">
+          <div class="msg-name">AGENT ELASTIC · MAINTENANT</div>
+          <div class="msg-text">Bonjour. Je suis connecté à votre index Elasticsearch et prêt à analyser le marché immobilier. Posez-moi une question sur un bien, une rue, ou une zone géographique — je récupère les données DVF en temps réel et vous fournis une analyse de prix argumentée.</div>
+        </div>
+      </div>
+    </div>
+    <div class="suggestions" id="suggestions">
+      <button class="sug" onclick="sendSuggestion(this)">Analyse le chemin de la Peyregoue, Antibes</button>
+      <button class="sug" onclick="sendSuggestion(this)">3 pièces à moins de 350k sur Antibes</button>
+      <button class="sug" onclick="sendSuggestion(this)">Tendance des prix 2022–2025 à Antibes</button>
+      <button class="sug" onclick="sendSuggestion(this)">Comparer Antibes et Juan-les-Pins</button>
+    </div>
+    <div class="chat-input-wrap">
+      <textarea class="chat-input" id="chat-input" placeholder="Posez votre question immobilière…" rows="1"></textarea>
+      <button class="send-btn" onclick="sendMessage()" title="Envoyer">
+        <svg viewBox="0 0 16 16" fill="none"><path d="M14 8L2 2L5.5 8L2 14L14 8Z" fill="white"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- DASHBOARD PANE -->
+  <section class="dash-pane">
+    <div class="dash-header">
+      <h2>Tableau de bord</h2>
+      <span class="dash-header-right" id="dash-subtitle">En attente d'une analyse…</span>
+    </div>
+    <div class="dash-scroll" id="dash-scroll">
+      <div class="empty-state" id="empty-state">
+        <div class="empty-icon">📊</div>
+        <p class="empty-title">Aucune analyse active</p>
+        <p class="empty-sub">Posez une question à l'agent — les résultats s'afficheront ici automatiquement.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- CONFIG MODAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h3>Configuration de l'agent</h3>
+    <p>L'URL et la clé API sont gérées par le proxy Flask (<code>proxy.py</code>). Renseignez uniquement l'ID de votre agent ici.</p>
+    <div class="field">
+      <label>Agent ID (Agent Builder)</label>
+      <input type="text" id="cfg-agent" placeholder="elastic-ai-agent" />
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeModal()">Annuler</button>
+      <button class="btn-primary" onclick="saveConfig()">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── CONFIG ──────────────────────────────────────────────────────
+let config = {
+  url: localStorage.getItem('immo_url') || '',
+  key: localStorage.getItem('immo_key') || '',
+  agentId: localStorage.getItem('immo_agent') || ''
+};
+
+let conversationId = null;
+let isTyping = false;
+let charts = {};
+
+// ── MODAL ──────────────────────────────────────────────────────
+function openModal() {
+  document.getElementById('cfg-agent').value = config.agentId;
+  document.getElementById('modal').classList.add('open');
+}
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+function saveConfig() {
+  config.agentId = document.getElementById('cfg-agent').value.trim();
+  localStorage.setItem('immo_agent', config.agentId);
+  closeModal();
+}
+
+// ── CHAT INPUT ──────────────────────────────────────────────────
+const input = document.getElementById('chat-input');
+input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; });
+
+function sendSuggestion(btn) {
+  input.value = btn.textContent;
+  sendMessage();
+}
+
+async function sendMessage() {
+  const text = input.value.trim();
+  if (!text || isTyping) return;
+  input.value = ''; input.style.height = '42px';
+  document.getElementById('suggestions').style.display = 'none';
+  appendMessage('user', text);
+  await runAgent(text);
+}
+
+// ── MESSAGES ───────────────────────────────────────────────────
+function appendMessage(role, text, sources) {
+  const msgs = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  const now = new Date().toLocaleTimeString('fr-FR', {hour:'2-digit',minute:'2-digit'});
+  const avatar = role === 'user' ? 'Vous' : 'IA';
+  const name = role === 'user' ? `VOUS · ${now}` : `AGENT ELASTIC · ${now}`;
+  const formatted = role === 'agent' ? formatAgentText(text) : escapeHtml(text);
+  let sourcesHtml = '';
+  if (sources && sources.length) {
+    sourcesHtml = `<div class="source-pills">${sources.map(s=>`<span class="source-pill">${s}</span>`).join('')}</div>`;
+  }
+  div.innerHTML = `<div class="msg-avatar">${avatar}</div><div class="msg-body"><div class="msg-name">${name}</div><div class="msg-text">${formatted}</div>${sourcesHtml}</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function formatAgentText(text) {
+  return escapeHtml(text)
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/_(.*?)_/g, '<em>$1</em>')
+    .replace(/\n/g, '<br>');
+}
+
+function escapeHtml(t) {
+  return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function showTyping() {
+  const msgs = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg agent'; div.id = 'typing-indicator';
+  div.innerHTML = `<div class="msg-avatar">IA</div><div class="msg-body"><div class="msg-name">AGENT ELASTIC</div><div class="typing"><span></span><span></span><span></span></div></div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+  isTyping = true;
+}
+function hideTyping() { document.getElementById('typing-indicator')?.remove(); isTyping = false; }
+
+// ── AGENT CALL ─────────────────────────────────────────────────
+async function runAgent(userMessage) {
+  showTyping();
+  try {
+    const result = await callElasticAgent(userMessage);
+    hideTyping();
+    appendMessage('agent', result.message, result.sources);
+    if (result.data) renderDashboard(result.data, userMessage);
+  } catch(e) {
+    hideTyping();
+    const hint = `\n\nVérifie que le proxy Flask tourne bien (\`python proxy.py\`) et que l'Agent ID \`${config.agentId}\` est correct.`;
+    appendMessage('agent', `Erreur : ${e.message}.${hint}`);
+  }
+}
+
+// ── REAL ELASTIC AGENT CALL (via proxy Flask local) ────────────
+// Le proxy sur http://localhost:5001/proxy/converse relaie vers
+// Elastic Cloud sans problème de CORS.
+async function callElasticAgent(message) {
+  const body = {
+    input: message,
+    agent_id: config.agentId,
+    ...(conversationId && { conversation_id: conversationId })
+  };
+
+  const resp = await fetch('/proxy/converse', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`HTTP ${resp.status}${errText ? ' — ' + errText.slice(0, 200) : ''}`);
+  }
+
+  const json = await resp.json();
+  conversationId = json.conversation_id || conversationId;
+
+  const agentMessage = json.response?.message || json.output || json.message || json.answer || 'Réponse reçue.';
+  const sources = (json.citations || json.references || json.sources || [])
+    .map(s => (typeof s === 'string' ? s : s.name || s.title || s.document_id || JSON.stringify(s)));
+  let data = extractDataFromAgentResponse(json);
+  const textData = extractDataFromText(agentMessage);
+  if (data) {
+    // Prefer agent-curated sales list (deduplicated, outlier-removed) from message text
+    if (textData && textData.sales.length) {
+      data.sales = textData.sales;
+    } else {
+      enrichSalesFromMessage(data, agentMessage);
+    }
+  } else {
+    data = textData;
+  }
+  if (data) {
+    data.llmOffer = data.llmOffer || extractOfferFromMessage(agentMessage);
+  }
+  return { message: agentMessage, sources, data };
+}
+
+function extractOfferFromMessage(text) {
+  const parseNum = s => parseFloat(s.replace(/[\s,]/g, ''));
+
+  // Match "Suggested/Recommended Offer Range: €238,844 - €264,986" (case-insensitive, various separators)
+  const match = text.match(/(?:suggested|recommended)\s+offer\s+range\s*:?\**\s*[€$]?\s*([\d,]+)\s*[-–]\s*[€$]?\s*([\d,]+)/i);
+  if (!match) return null;
+
+  const low  = parseNum(match[1]);
+  const high = parseNum(match[2]);
+  if (!low || !high || low > high) return null;
+
+  const reasoningMatch = text.match(/\(([^)]{20,})\)/);
+  const reasoning = reasoningMatch ? reasoningMatch[1] : "Fourchette extraite de l'analyse agent.";
+
+  return { low, high, target: Math.round((low + high) / 2), reasoning };
+}
+
+function enrichSalesFromMessage(data, text) {
+  const MONTHS = {january:1,february:2,march:3,april:4,may:5,june:6,
+                  july:7,august:8,september:9,october:10,november:11,december:12};
+
+  const parseDate = (monthStr, dayStr, yearStr) => {
+    const mon = String(MONTHS[monthStr.toLowerCase()] || 1).padStart(2, '0');
+    const day = dayStr.padStart(2, '0');
+    return `${yearStr}-${mon}-${day}`;
+  };
+
+  const parsed = [];
+
+  // Format 1: numbered list "1. €370,000 - Sold on July 31, 2024 - 70.28 m²"
+  const lineRe = /^\d+\.\s+[€$]([\d,]+)\s*-\s*Sold on\s+(\w+)\s+(\d+),\s+(\d{4})(?:\s*-\s*([\d.]+)\s*m²)?/gim;
+  let m;
+  while ((m = lineRe.exec(text)) !== null) {
+    const price = parseFloat(m[1].replace(/,/g, ''));
+    const date  = parseDate(m[2], m[3], m[4]);
+    const surf  = m[5] ? parseFloat(m[5]) : null;
+    parsed.push({ price, date, surf });
+  }
+
+  // Format 2: markdown table row "| €267,000 | August 30, 2022 | 68.11 m² |"
+  // Columns can be in any order; detect by content
+  if (!parsed.length) {
+    const tableRe = /^\|(.+)\|$/gim;
+    while ((m = tableRe.exec(text)) !== null) {
+      const cells = m[1].split('|').map(c => c.trim());
+      if (cells.length < 2) continue;
+      // Skip separator rows like |---|---|
+      if (cells.every(c => /^[-:\s]+$/.test(c))) continue;
+
+      let price = null, date = null, surf = null, rooms = null;
+      for (const cell of cells) {
+        // Price: €267,000 or $267,000 or 267 000 € etc.
+        const priceM = cell.match(/[€$]?\s*([\d]['\s,]?[\d]{3}(?:['\s,][\d]{3})*)\s*[€$]?/);
+        if (priceM && !price) {
+          const candidate = parseFloat(priceM[1].replace(/['\s,]/g, ''));
+          if (candidate > 10000) price = candidate;
+        }
+        // Date: "August 30, 2022" or "30 August 2022"
+        const dateM1 = cell.match(/(\w+)\s+(\d{1,2}),?\s+(\d{4})/);
+        const dateM2 = cell.match(/(\d{1,2})\s+(\w+)\s+(\d{4})/);
+        if (dateM1 && MONTHS[dateM1[1].toLowerCase()] && !date) {
+          date = parseDate(dateM1[1], dateM1[2], dateM1[3]);
+        } else if (dateM2 && MONTHS[dateM2[2].toLowerCase()] && !date) {
+          date = parseDate(dateM2[2], dateM2[1], dateM2[3]);
+        }
+        // Surface: "68.11 m²"
+        const surfM = cell.match(/([\d.]+)\s*m²/);
+        if (surfM && !surf) surf = parseFloat(surfM[1]);
+        // Rooms: standalone integer (1-9), not part of a price/surface
+        const roomsM = cell.match(/^(\d)$/);
+        if (roomsM && !rooms) rooms = parseInt(roomsM[1]);
+      }
+      if (price) parsed.push({ price, date, surf, rooms });
+    }
+  }
+
+  if (!parsed.length) return;
+
+  // Match each tabular sale to a parsed entry by price (first available match)
+  const remaining = [...parsed];
+  data.sales = data.sales.map(sale => {
+    const idx = remaining.findIndex(p => p.price === sale.price);
+    if (idx === -1) return sale;
+    const [enriched] = remaining.splice(idx, 1);
+    return {
+      ...sale,
+      date:  sale.date  || enriched.date,
+      surf:  sale.surf  ?? enriched.surf,
+      rooms: sale.rooms ?? enriched.rooms,
+      ppm:   (enriched.surf && sale.price) ? Math.round(sale.price / enriched.surf) : sale.ppm,
+    };
+  });
+}
+
+
+function extractDataFromAgentResponse(json) {
+  if (json.data) return json.data;
+
+  const steps = json.steps || [];
+  for (const step of steps) {
+    if (step.type !== 'tool_call' || !step.results) continue;
+    for (const result of step.results) {
+      if (result.type !== 'tabular_data') continue;
+      const { columns = [], values = [] } = result.data || {};
+      const idx = name => columns.findIndex(c => c.name === name);
+
+      const iPrice  = idx('transaction.valeur_fonciere');
+      const iRooms  = idx('property.nombre_pieces_principales');
+      const iSurf   = idx('property.lots.surface_carrez');
+      const iDate   = idx('transaction.date');
+      const iStreet = idx('address.voie');
+      const iCity   = idx('address.nom_commune');
+
+      if (iPrice < 0) continue; // skip stats-only results (no individual price column)
+      const sales = values
+        .filter(row => row[iPrice] > 10000) // drop obvious anomalies
+        .map(row => ({
+          date:  iDate  >= 0 && row[iDate] ? row[iDate].slice(0, 10) : null,
+          rooms: iRooms >= 0 ? row[iRooms] : null,
+          surf:  iSurf  >= 0 ? row[iSurf]  : null,
+          price: iPrice >= 0 ? row[iPrice] : 0,
+          ppm:   (iSurf >= 0 && iPrice >= 0 && row[iSurf]) ? Math.round(row[iPrice] / row[iSurf]) : null,
+        }));
+
+      if (!sales.length) continue;
+      const city   = iCity   >= 0 ? values[0][iCity]   : '';
+      const street = iStreet >= 0 ? values[0][iStreet] : '';
+      return { sales, zone: [street, city].filter(Boolean).join(' · ') };
+    }
+  }
+  return null;
+}
+
+// ── PARSE MARKDOWN TABLE FROM TEXT ────────────────────────────
+function extractDataFromText(text) {
+  const MONTHS = {january:1,february:2,march:3,april:4,may:5,june:6,
+                  july:7,august:8,september:9,october:10,november:11,december:12};
+  const parseDate = (monthStr, dayStr, yearStr) => {
+    const mon = String(MONTHS[monthStr.toLowerCase()] || 1).padStart(2,'0');
+    return `${yearStr}-${mon}-${String(dayStr).padStart(2,'0')}`;
+  };
+
+  const lines = text.split('\n');
+  let colMap = {}, headerIdx = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line.startsWith('|')) continue;
+    const cells = line.split('|').slice(1,-1).map(c=>c.trim());
+    const lower = cells.map(c=>c.toLowerCase());
+    if (lower.some(c=>c.includes('price')||c.includes('date')||c.includes('surface')||c.includes('room'))) {
+      headerIdx = i;
+      lower.forEach((c,idx)=>{
+        if (c.includes('price'))                                         colMap.price = idx;
+        else if (c.includes('date'))                                     colMap.date  = idx;
+        else if (c.includes('surface')||c.includes('area')||c.includes('m²')) colMap.surf  = idx;
+        else if (c.includes('room')||c.includes('piece')||c.includes('pièce')) colMap.rooms = idx;
+      });
+      break;
+    }
+  }
+
+  if (headerIdx < 0) return null;
+
+  const parsed = [];
+  for (let i = headerIdx + 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line.startsWith('|')) break;
+    const cells = line.split('|').slice(1,-1).map(c=>c.trim());
+    if (cells.every(c=>/^[-:\s]+$/.test(c))) continue; // separator row
+
+    const get = (key) => colMap[key] !== undefined ? (cells[colMap[key]] || '') : '';
+
+    const priceM = get('price').match(/[€$]?\s*([\d][\d'\s,]*)\s*[€$]?/);
+    const price  = priceM ? parseFloat(priceM[1].replace(/['\s,]/g,'')) : null;
+    if (!price || price < 10000) continue;
+
+    const dateM = get('date').match(/(\w+)\s+(\d{1,2}),?\s+(\d{4})/);
+    const date  = (dateM && MONTHS[dateM[1].toLowerCase()]) ? parseDate(dateM[1], dateM[2], dateM[3]) : null;
+
+    const surfM = get('surf').match(/([\d.]+)\s*m²/);
+    const surf  = surfM ? parseFloat(surfM[1]) : null;
+
+    const roomsM = get('rooms').match(/(\d+)/);
+    const rooms  = roomsM ? parseInt(roomsM[1]) : null;
+
+    const ppm = (surf && price) ? Math.round(price / surf) : null;
+    parsed.push({ price, date, surf, rooms, ppm });
+  }
+
+  if (!parsed.length) return null;
+  return { sales: parsed, zone: '' };
+}
+
+// ── DASHBOARD ──────────────────────────────────────────────────
+function renderDashboard(data, query) {
+  const dash = document.getElementById('dash-scroll');
+  const empty = document.getElementById('empty-state');
+  if (empty) empty.remove();
+  document.getElementById('dash-subtitle').textContent = data.zone || query;
+
+  // Destroy old charts
+  Object.values(charts).forEach(c => { try{c.destroy()}catch(e){} });
+  charts = {};
+  dash.innerHTML = '';
+
+  const sales = data.sales || [];
+  if (!sales.length) return;
+
+  const prices = sales.map(s=>s.price);
+  const avg = prices.reduce((a,b)=>a+b,0)/prices.length;
+  const sorted = [...prices].sort((a,b)=>a-b);
+  const med = sorted[Math.floor(sorted.length/2)];
+  const ppmSales = sales.filter(s=>s.ppm);
+  const avgPPM = ppmSales.length ? ppmSales.reduce((a,s)=>a+s.ppm,0)/ppmSales.length : null;
+  const hasDates = sales.some(s=>s.surf);
+  const years = [...new Set(sales.filter(s=>s.date).map(s=>s.date.slice(0,4)))].sort();
+
+  // ── Metrics ──
+  const ppmMetric = avgPPM != null
+    ? `<div class="metric m-blue"><div class="metric-lbl">Prix / m²</div><div class="metric-val">${fmt(avgPPM)}</div><div class="metric-note">€ par m²</div></div>`
+    : `<div class="metric m-blue"><div class="metric-lbl">Min / Max</div><div class="metric-val">${fmt(Math.min(...prices))}</div><div class="metric-note">max ${fmt(Math.max(...prices))} €</div></div>`;
+  const dateNote = years.length ? years.join('–') : `${sales.length} transactions`;
+  const mr = document.createElement('div');
+  mr.innerHTML = `<div class="section-lbl">indicateurs clés</div>
+  <div class="metrics-row">
+    <div class="metric m-green">
+      <div class="metric-lbl">Prix moyen</div>
+      <div class="metric-val">${fmt(avg)}</div>
+      <div class="metric-note">médian ${fmt(med)} €</div>
+    </div>
+    ${ppmMetric}
+    <div class="metric m-amber">
+      <div class="metric-lbl">Transactions</div>
+      <div class="metric-val">${sales.length}</div>
+      <div class="metric-note">${dateNote}</div>
+    </div>
+  </div>`;
+  dash.appendChild(mr);
+
+  // ── Offer card ──
+  if (data.llmOffer) {
+    const o = data.llmOffer;
+    const oc = document.createElement('div');
+    oc.innerHTML = `<div class="section-lbl">recommandation agent</div>
+    <div class="offer-card">
+      <div>
+        <div class="offer-label">Offre conseillée</div>
+        <div class="offer-amount">${fmt(o.low)}–${fmt(o.high)} €</div>
+        <div class="offer-sub">Cible clôture : ${fmt(o.target)} €</div>
+      </div>
+      <div class="offer-divider"></div>
+      <div class="offer-reasoning">${o.reasoning}</div>
+    </div>`;
+    dash.appendChild(oc);
+  }
+
+  // ── Scatter chart (only if dates available) ──
+  if (sales.some(s => s.date)) {
+    const sc = document.createElement('div');
+    sc.innerHTML = `<div class="section-lbl">prix de vente — chronologique</div><div class="chart-card"><div class="chart-title">Toutes transactions · €</div><div class="chart-wrap" style="height:200px"><canvas id="c-scatter"></canvas></div></div>`;
+    dash.appendChild(sc);
+    setTimeout(() => {
+      const rooms = [...new Set(sales.map(s=>s.rooms))].sort();
+      const palette = {3:'#4a9eff',4:'#f0a500',2:'#00d4a0',5:'#e05252'};
+      charts.scatter = new Chart(document.getElementById('c-scatter'), {
+        type:'scatter',
+        data:{ datasets: rooms.map(r=>({ label:`${r}p`, data:sales.filter(s=>s.rooms===r).map(s=>({x:s.date,y:s.price/1000})), backgroundColor:palette[r]||'#888', pointRadius:5, pointHoverRadius:8 })) },
+        options:{ responsive:true, maintainAspectRatio:false,
+          plugins:{ legend:{ labels:{ color:'#7a7060', font:{size:11,family:'JetBrains Mono'}, boxWidth:8, boxHeight:8 }}},
+          scales:{
+            x:{ type:'category', ticks:{color:'#7a7060',font:{size:10,family:'JetBrains Mono'},maxRotation:40,maxTicksLimit:7}, grid:{color:'rgba(255,255,255,.04)'} },
+            y:{ ticks:{color:'#7a7060',font:{size:10,family:'JetBrains Mono'},callback:v=>v+'k'}, grid:{color:'rgba(255,255,255,.04)'} }
+          }
+        }
+      });
+    }, 50);
+  } else {
+    // fallback: price distribution bar chart
+    const sc = document.createElement('div');
+    sc.innerHTML = `<div class="section-lbl">distribution des prix</div><div class="chart-card"><div class="chart-title">Toutes transactions · €</div><div class="chart-wrap" style="height:200px"><canvas id="c-scatter"></canvas></div></div>`;
+    dash.appendChild(sc);
+    setTimeout(() => {
+      charts.scatter = new Chart(document.getElementById('c-scatter'), {
+        type:'bar',
+        data:{ labels: sales.map((_,i)=>`#${i+1}`), datasets:[{ data: sales.map(s=>s.price/1000), backgroundColor:'#4a9eff', borderRadius:3, barThickness:14 }] },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+          scales:{
+            x:{ ticks:{color:'#7a7060',font:{size:9,family:'JetBrains Mono'}}, grid:{display:false} },
+            y:{ ticks:{color:'#7a7060',font:{size:10,family:'JetBrains Mono'},callback:v=>v+'k'}, grid:{color:'rgba(255,255,255,.04)'} }
+          }
+        }
+      });
+    }, 50);
+  }
+
+  // ── Year trend (only if dates and ppm available) ──
+  if (years.length && ppmSales.length) {
+    const tc = document.createElement('div');
+    tc.innerHTML = `<div class="section-lbl">tendance annuelle</div><div class="chart-card"><div class="chart-title">Prix moyen au m² par an</div><div class="chart-wrap" style="height:160px"><canvas id="c-trend"></canvas></div></div>`;
+    dash.appendChild(tc);
+    setTimeout(() => {
+      const ydata = years.map(y => { const ys=sales.filter(s=>s.date&&s.date.startsWith(y)&&s.ppm); return ys.length?Math.round(ys.reduce((a,s)=>a+s.ppm,0)/ys.length):null; });
+      charts.trend = new Chart(document.getElementById('c-trend'), {
+        type:'bar',
+        data:{ labels:years, datasets:[{ data:ydata, backgroundColor:['#185FA5','#0F6E56','#854F0B','#993C1D'].slice(0,years.length), borderRadius:4, barThickness:28 }] },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+          scales:{
+            x:{ ticks:{color:'#7a7060',font:{size:11,family:'JetBrains Mono'}}, grid:{display:false} },
+            y:{ ticks:{color:'#7a7060',font:{size:10,family:'JetBrains Mono'},callback:v=>v+' €'}, grid:{color:'rgba(255,255,255,.04)'},
+              min: Math.round(Math.min(...ydata.filter(Boolean))*0.93) }
+          }
+        }
+      });
+    }, 50);
+  }
+
+  // ── Transactions table ──
+  const maxP = Math.max(...sales.map(s=>s.price));
+  const rows = [...sales].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,10);
+  const hasDate = sales.some(s=>s.date);
+  const hasSurf = sales.some(s=>s.surf);
+  const hasPpm  = sales.some(s=>s.ppm);
+  const tbl = document.createElement('div');
+  tbl.innerHTML = `<div class="section-lbl">dernières transactions</div>
+  <div class="table-card">
+    <table class="tbl">
+      <thead><tr>
+        ${hasDate ? '<th>Date</th>' : ''}
+        <th>Type</th>
+        <th>Surface</th>
+        <th>Prix</th>
+        ${hasPpm ? '<th>€/m²</th>' : ''}
+      </tr></thead>
+      <tbody>${rows.map(s=>`<tr>
+        ${hasDate ? `<td>${s.date||'—'}</td>` : ''}
+        <td><span class="badge badge-${s.rooms}">${s.rooms!=null?s.rooms+'p':'—'}</span></td>
+        <td>${s.surf!=null ? s.surf+' m²' : '—'}</td>
+        <td>
+          <div class="ppm-bar">
+            <span>${fmt(s.price)} €</span>
+            <div class="ppm-track" style="width:${Math.round(s.price/maxP*48)}px"></div>
+          </div>
+        </td>
+        ${hasPpm ? `<td>${s.ppm!=null?fmt(s.ppm):'—'}</td>` : ''}
+      </tr>`).join('')}</tbody>
+    </table>
+  </div>`;
+  dash.appendChild(tbl);
+
+  dash.scrollTop = 0;
+}
+
+function fmt(n) { return Math.round(n).toLocaleString('fr-FR'); }
+</script>
+</body>
+</html>
